@@ -31,6 +31,8 @@ jobs:
         run: npm test
       - name: Build production bundle
         run: npm run build
+      - name: Verify static resources
+        run: npm run verify:dist
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

@@ -190,3 +190,30 @@ torreta y se le restó la traslación una segunda vez. DT04.13 usa las
 coordenadas exactas del cilindro original (`r=1.6`, `z=29..35`) y documenta la
 conversión a Three.js junto con capturas superior, lateral, inferior y general
 en [`docs/dt04.13-posicion-exacta-foco.md`](docs/dt04.13-posicion-exacta-foco.md).
+
+## DT05 — Publicación en GitHub Pages
+
+La aplicación publicada está disponible en
+[`https://isaaias-cloud.github.io/Digital-Twin-Lab/`](https://isaaias-cloud.github.io/Digital-Twin-Lab/).
+Vite usa `/Digital-Twin-Lab/` en GitHub Actions y `/` en desarrollo local.
+El plugin de build copia el manifiesto, los 17 STL y la previsualización desde
+`assets/models/excavator/` a `dist/`; `npm run verify:dist` comprueba ese
+contenido antes de generar el artefacto de Pages. El workflow publica solo si
+las pruebas, la compilación y esa verificación terminan correctamente.
+
+```powershell
+npm ci
+npm test
+npm run build
+npm run verify:dist
+npm run preview -- --host 0.0.0.0
+```
+
+El gemelo funciona como observador pasivo WSS: reproduce comandos recibidos y
+no publica movimientos ni telemetría física. La simulación no sustituye las
+mediciones del dispositivo real. `assets/audio/excavator-engine.mp3` se
+mantiene fuera del repositorio público, de `dist` y de los artefactos de
+Actions; sin ese archivo se utiliza el sintetizador Web Audio. Para añadir un
+audio posteriormente, use un archivo con licencia compatible, colóquelo solo
+en esa ruta local y valide explícitamente la licencia antes de cambiar la
+política de publicación.
