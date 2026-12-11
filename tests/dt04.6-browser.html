@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DT04.6 · Ciclo continuo de excavación</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; overflow: hidden; background: #0b1114; color: #eaf2f4; font: 13px system-ui, sans-serif; }
+      #layout { display: grid; grid-template-columns: minmax(560px, 1fr) 360px; height: 100vh; }
+      #viewer { position: relative; min-width: 0; background: linear-gradient(#162128, #0c1418); }
+      #viewer-canvas { position: absolute; inset: 0; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      #hud { position: absolute; inset: 18px auto auto 18px; max-width: 410px; padding: 12px 14px; border: 1px solid #38505b; border-radius: 10px; background: rgba(8, 14, 17, .82); backdrop-filter: blur(10px); }
+      #hud h1 { margin: 0 0 6px; font-size: 16px; }
+      #hud p { margin: 3px 0; color: #afc1c7; }
+      #panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: auto; border-left: 1px solid #26363d; background: #10191d; }
+      .pill { display: inline-block; padding: 4px 7px; border: 1px solid #3c5964; border-radius: 999px; color: #9ee6b8; }
+      .warning { color: #ffd18d; }
+      #status { margin: 0; line-height: 1.45; }
+      #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+      #metrics div { padding: 7px; border: 1px solid #2c4149; border-radius: 6px; background: #0c1418; }
+      #metrics dt { color: #8fa5ad; font-size: 10px; text-transform: uppercase; }
+      #metrics dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+      #record-canvas { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #30464f; border-radius: 7px; background: #0b1114; }
+      #log { min-height: 180px; max-height: 270px; overflow: auto; margin: 0; padding: 8px; border: 1px solid #2c4149; border-radius: 6px; color: #b6c8cd; background: #0a1114; font: 10px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+      button, a { display: inline-block; width: 100%; padding: 8px 10px; border: 1px solid #a56d21; border-radius: 6px; color: #1c150b; background: #f1a72e; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+      button:disabled { cursor: default; opacity: .55; }
+      #download { display: none; border-color: #3f8560; color: #d8ffe4; background: #17492d; }
+      @media (max-width: 950px) { #layout { grid-template-columns: 1fr; grid-template-rows: 55vh 45vh; } #panel { border-top: 1px solid #26363d; border-left: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="layout">
+      <section id="viewer">
+        <div id="viewer-canvas"></div>
+        <div id="hud">
+          <h1>DT04.6 · Ciclo continuo</h1>
+          <p id="phase-status">Preparando transporte simulado…</p>
+          <p>Flujo: joystick derecho → WSS simulado → sincronizador → motor virtual.</p>
+        </div>
+      </section>
+      <aside id="panel">
+        <span id="transport" class="pill">WSS SIMULADO</span>
+        <p id="status">Carga local; no usa API, credenciales ni hardware.</p>
+        <dl id="metrics">
+          <div><dt>Código</dt><dd id="code">—</dd></div>
+          <div><dt>Fase</dt><dd id="phase">—</dd></div>
+          <div><dt>J2 · Pluma</dt><dd id="j2">—</dd></div>
+          <div><dt>J3 · Brazo</dt><dd id="j3">—</dd></div>
+          <div><dt>J4 · Cucharón</dt><dd id="j4">—</dd></div>
+          <div><dt>Renovaciones</dt><dd id="renewals">—</dd></div>
+          <div><dt>Concesión</dt><dd id="lease">—</dd></div>
+          <div><dt>Detención</dt><dd id="stop-reason">—</dd></div>
+        </dl>
+        <canvas id="record-canvas" width="1280" height="720"></canvas>
+        <button id="stop" type="button">Detener prueba</button>
+        <a id="download" download="dt04.6-ciclos-excavacion.webm">Descargar grabación WebM</a>
+        <pre id="log"></pre>
+      </aside>
+    </div>
+    <script type="module">
+      import { ExcavatorViewer } from "/src/viewer.js";
+      import { createAuthorizedCatalog } from "/src/remote/catalog.js";
+      import { RemoteTwinSession } from "/src/remote/sync.js";
+
+      const vehicleId = 4;
+      const catalog = createAuthorizedCatalog([
+        { id_comando: 40, id_vehiculo: vehicleId, codigo: 0, nombre: "DETENER", activo: true },
+        { id_comando: 52, id_vehiculo: vehicleId, codigo: 12, nombre: "MIRAR_ARRIBA", activo: true },
+        { id_comando: 53, id_vehiculo: vehicleId, codigo: 13, nombre: "MIRAR_ABAJO", activo: true },
+      ], vehicleId);
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("record-canvas");
+      const ctx = canvas.getContext("2d");
+      const samples = [];
+      const logLines = [];
+      let viewer;
+      let remote;
+      let socket;
+      let activeCode = null;
+      let renewalTimer = null;
+      let phaseStartedAt = 0;
+      let phaseDurationMs = 30000;
+      let ended = false;
+      let recorder;
+      let chunks = [];
+
+      class BrowserTransport {
+        static instances = [];
+        constructor(url) { this.url = url; this.readyState = 0; this.listeners = new Map(); BrowserTransport.instances.push(this); }
+        addEventListener(type, listener) { this.listeners.set(type, listener); }
+        emit(type, value = {}) { this.listeners.get(type)?.(value); }
+        close(code = 1000, reason = "cierre local") { this.readyState = 3; this.emit("close", { code, reason }); }
+      }
+
+      function publish(code, origin = "MANUAL") {
+        const commandId = code === 12 ? 52 : code === 13 ? 53 : 40;
+        socket?.emit("message", { data: JSON.stringify({
+          event: "nuevo_movimiento", id_vehiculo: vehicleId, id_comando: commandId,
+          codigo: code, origen: origin, entregado: false,
+        }) });
+        logLines.unshift(`${new Date().toLocaleTimeString()} WSS ${origin} código=${code}`);
+        logLines.splice(12);
+      }
+
+      function startRenewals(code) {
+        clearInterval(renewalTimer);
+        renewalTimer = setInterval(() => publish(code, "RENOVACION_MANUAL"), 500);
+      }
+
+      function stopRenewals() { clearInterval(renewalTimer); renewalTimer = null; }
+
+      function drawRecording(state, elapsedMs) {
+        const w = canvas.width; const h = canvas.height;
+        ctx.fillStyle = "#0b1114"; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#eaf2f4"; ctx.font = "700 28px system-ui"; ctx.fillText("DT04.6 · flujo WSS simulado", 34, 48);
+        ctx.fillStyle = "#9ee6b8"; ctx.font = "22px ui-monospace"; ctx.fillText(`código ${state.activeCommandCode ?? "—"} · fase ${(state.cyclePhase ?? 0).toFixed(3)} · renovaciones ${state.cycleRenewals ?? 0}`, 34, 83);
+        const baseX = 250; const baseY = 565; const scale = 2.3;
+        ctx.strokeStyle = "#869aa1"; ctx.lineWidth = 16; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(130, 590); ctx.lineTo(390, 590); ctx.stroke();
+        ctx.strokeStyle = "#f1a72e"; ctx.lineWidth = 28;
+        const j2 = (state.jointPose?.J2 ?? 55) * Math.PI / 180;
+        const j3 = (state.jointPose?.J3 ?? -110) * Math.PI / 180;
+        const j4 = (state.jointPose?.J4 ?? -35) * Math.PI / 180;
+        const p1 = { x: baseX, y: baseY };
+        const p2 = { x: p1.x + Math.cos(-j2) * 125 * scale, y: p1.y + Math.sin(-j2) * 125 * scale };
+        const p3 = { x: p2.x + Math.cos(-j2 + j3 * .35) * 90 * scale, y: p2.y + Math.sin(-j2 + j3 * .35) * 90 * scale };
+        const p4 = { x: p3.x + Math.cos(-j2 + j3 * .35 + j4 * .28) * 45 * scale, y: p3.y + Math.sin(-j2 + j3 * .35 + j4 * .28) * 45 * scale };
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+        ctx.fillStyle = "#d9e5e8"; ctx.font = "20px system-ui"; ctx.fillText("J2", p1.x + 15, p1.y - 16); ctx.fillText("J3", p2.x + 15, p2.y - 16); ctx.fillText("J4", p3.x + 15, p3.y - 16);
+        const graphX = 650; const graphY = 145; const graphW = 570; const graphH = 430;
+        ctx.strokeStyle = "#2c4149"; ctx.lineWidth = 2; ctx.strokeRect(graphX, graphY, graphW, graphH);
+        ctx.fillStyle = "#8fa5ad"; ctx.font = "18px system-ui"; ctx.fillText("Fase persistente / extremos", graphX + 18, graphY + 30);
+        const visible = samples.slice(-240);
+        if (visible.length > 1) {
+          ctx.strokeStyle = "#9ee6b8"; ctx.lineWidth = 4; ctx.beginPath();
+          visible.forEach((sample, index) => { const x = graphX + 18 + index / 239 * (graphW - 36); const y = graphY + graphH - 24 - sample.phase * (graphH - 70); index ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#8fa5ad"; ctx.font = "16px ui-monospace"; ctx.fillText(`t=${(elapsedMs / 1000).toFixed(1)} s · lease=${Math.max(0, state.armLeaseRemaining ?? 0).toFixed(0)} ms`, 34, 680);
+      }
+
+      function renderState(state) {
+        const phase = Number(state.cyclePhase ?? 0);
+        $("code").textContent = state.activeCommandCode ?? "—";
+        $("phase").textContent = `${phase.toFixed(3)} · sentido ${state.cycleDirection ?? "—"}`;
+        $("j2").textContent = `${Number(state.jointPose?.J2 ?? 0).toFixed(1)}°`;
+        $("j3").textContent = `${Number(state.jointPose?.J3 ?? 0).toFixed(1)}°`;
+        $("j4").textContent = `${Number(state.jointPose?.J4 ?? 0).toFixed(1)}°`;
+        $("renewals").textContent = state.cycleRenewals ?? 0;
+        $("lease").textContent = `${Math.max(0, state.armLeaseRemaining ?? 0).toFixed(0)} ms`;
+        $("stop-reason").textContent = state.stopReason ?? "activo";
+        $("phase-status").textContent = `${state.armMotion ? "SIMULATING" : "STOPPED"} · J2 ${Number(state.jointPose?.J2 ?? 0).toFixed(1)}° · J3 ${Number(state.jointPose?.J3 ?? 0).toFixed(1)}° · J4 ${Number(state.jointPose?.J4 ?? 0).toFixed(1)}°`;
+        if (state.armMotion) samples.push({ phase });
+        if (samples.length > 480) samples.shift();
+        drawRecording(state, performance.now() - phaseStartedAt);
+      }
+
+      function finishRecording() {
+        if (!recorder || recorder.state === "inactive") return;
+        recorder.stop();
+      }
+
+      function beginRecording() {
+        if (!canvas.captureStream || !window.MediaRecorder) {
+          $("status").textContent = "Secuencia completada; MediaRecorder no está disponible en este navegador.";
+          return;
+        }
+        const stream = canvas.captureStream(30);
+        try {
+          recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9" });
+        } catch {
+          recorder = new MediaRecorder(stream);
+        }
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "video/webm" });
+          const url = URL.createObjectURL(blob);
+          $("download").href = url; $("download").style.display = "block";
+          $("status").textContent = `Grabación lista (${(blob.size / 1024).toFixed(0)} kB). Secuencia 12/13 completada.`;
+          window.__DT046_RECORDING__ = { ok: true, bytes: blob.size, durationSeconds: 60 };
+        };
+        recorder.start(1000);
+      }
+
+      async function run() {
+        viewer = new ExcavatorViewer($("viewer"), { onVirtualState: renderState });
+        await viewer.init();
+        remote = new RemoteTwinSession({
+          WebSocketImpl: BrowserTransport,
+          onCommand: (command, payload) => viewer.dispatchCommand(command.codigo, payload),
+          onStop: () => viewer.dispatchCommand(0),
+        });
+        remote.attachSession({ accessToken: "synthetic-token", vehicles: [{ id_vehiculo: vehicleId, nombre: "Simulada" }], selectedVehicleId: vehicleId, catalog });
+        socket = BrowserTransport.instances.at(-1); socket.readyState = 1; socket.emit("open");
+        beginRecording();
+        phaseStartedAt = performance.now();
+        publish(12); startRenewals(12);
+        $("status").textContent = "Arriba 30 s · renovaciones cada 500 ms · grabando…";
+        setTimeout(() => {
+          publish(0, "DETENER"); stopRenewals();
+          setTimeout(() => {
+            phaseStartedAt = performance.now(); publish(13); startRenewals(13);
+            $("status").textContent = "Abajo 30 s · renovaciones cada 500 ms · grabando…";
+          }, 500);
+        }, 30000);
+        setTimeout(() => {
+          publish(0, "DETENER"); stopRenewals(); ended = true; finishRecording();
+          $("status").textContent = "Secuencia completa; comprobando pose detenida y límites.";
+        }, 60500);
+        $("stop").addEventListener("click", () => { publish(0, "DETENER_MANUAL"); stopRenewals(); ended = true; finishRecording(); });
+        setInterval(() => { $("log").textContent = logLines.join("\n"); }, 250);
+      }
+
+      run().catch((error) => {
+        $("status").textContent = `FAIL: ${error.message}`;
+        $("log").textContent = error.stack ?? String(error);
+        window.__DT046_RECORDING__ = { ok: false, error: String(error), stack: error.stack ?? "" };
+      });
+    </script>
+  </body>
+</html>

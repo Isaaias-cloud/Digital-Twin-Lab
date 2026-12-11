@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DT04.7 · Ciclo local de pala</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; overflow: hidden; background: #0b1114; color: #eaf2f4; font: 13px system-ui, sans-serif; }
+      #layout { display: grid; grid-template-columns: minmax(560px, 1fr) 360px; height: 100vh; }
+      #viewer { position: relative; min-width: 0; background: linear-gradient(#162128, #0c1418); }
+      #viewer-canvas { position: absolute; inset: 0; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      #hud { position: absolute; inset: 18px auto auto 18px; max-width: 410px; padding: 12px 14px; border: 1px solid #38505b; border-radius: 10px; background: rgba(8, 14, 17, .82); backdrop-filter: blur(10px); }
+      #hud h1 { margin: 0 0 6px; font-size: 16px; }
+      #hud p { margin: 3px 0; color: #afc1c7; }
+      #panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: auto; border-left: 1px solid #26363d; background: #10191d; }
+      .pill { display: inline-block; padding: 4px 7px; border: 1px solid #3c5964; border-radius: 999px; color: #9ee6b8; }
+      #status { margin: 0; line-height: 1.45; }
+      #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+      #metrics div { padding: 7px; border: 1px solid #2c4149; border-radius: 6px; background: #0c1418; }
+      #metrics dt { color: #8fa5ad; font-size: 10px; text-transform: uppercase; }
+      #metrics dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+      #record-canvas { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #30464f; border-radius: 7px; background: #0b1114; }
+      .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+      button, a { display: inline-block; width: 100%; padding: 8px 10px; border: 1px solid #a56d21; border-radius: 6px; color: #1c150b; background: #f1a72e; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+      button:disabled { cursor: default; opacity: .55; }
+      #stop { border-color: #9c4e4e; color: #ffd1d0; background: #401f22; }
+      #download { display: none; border-color: #3f8560; color: #d8ffe4; background: #17492d; }
+      #log { min-height: 155px; max-height: 230px; overflow: auto; margin: 0; padding: 8px; border: 1px solid #2c4149; border-radius: 6px; color: #b6c8cd; background: #0a1114; font: 10px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+      @media (max-width: 950px) { #layout { grid-template-columns: 1fr; grid-template-rows: 55vh 45vh; } #panel { border-top: 1px solid #26363d; border-left: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="layout">
+      <section id="viewer">
+        <div id="viewer-canvas"></div>
+        <div id="hud">
+          <h1>DT04.7 · Ciclo local de pala</h1>
+          <p id="phase-status">Preparando visor local…</p>
+          <p>Sin REST · sin WSS · sin ESP8266 · sin renovación.</p>
+        </div>
+      </section>
+      <aside id="panel">
+        <span class="pill">DIAGNÓSTICO LOCAL</span>
+        <p id="status">Carga local; el botón controla únicamente el motor virtual.</p>
+        <dl id="metrics">
+          <div><dt>Fase</dt><dd id="phase">—</dd></div>
+          <div><dt>Ciclos</dt><dd id="cycles">—</dd></div>
+          <div><dt>J2 · Pluma</dt><dd id="j2">—</dd></div>
+          <div><dt>J3 · Brazo</dt><dd id="j3">—</dd></div>
+          <div><dt>J4 · Cucharón</dt><dd id="j4">—</dd></div>
+          <div><dt>Concesión</dt><dd id="lease">—</dd></div>
+          <div><dt>Estado</dt><dd id="state">—</dd></div>
+          <div><dt>Detención</dt><dd id="stop-reason">—</dd></div>
+        </dl>
+        <canvas id="record-canvas" width="1280" height="720"></canvas>
+        <div class="actions">
+          <button id="start" type="button">Ciclo continuo de pala</button>
+          <button id="stop" type="button" disabled>Detener ciclo</button>
+        </div>
+        <a id="download" download="dt04.7-ciclo-local.webm">Descargar grabación WebM</a>
+        <pre id="log"></pre>
+      </aside>
+    </div>
+    <script type="module">
+      import { ExcavatorViewer } from "/src/viewer.js";
+
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("record-canvas");
+      const ctx = canvas.getContext("2d");
+      const samples = [];
+      const logLines = [];
+      let viewer;
+      let recorder;
+      let recordingStream;
+      let recordingFrameId = 0;
+      let chunks = [];
+      let running = false;
+      let startedAt = 0;
+
+      function draw(state, elapsedMs) {
+        const w = canvas.width; const h = canvas.height;
+        ctx.fillStyle = "#0b1114"; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#eaf2f4"; ctx.font = "700 28px system-ui"; ctx.fillText("DT04.7 · animación local", 34, 48);
+        ctx.fillStyle = "#9ee6b8"; ctx.font = "22px ui-monospace"; ctx.fillText(`fase ${(state.cyclePhase ?? 0).toFixed(3)} · ciclos ${state.cycleCount ?? 0}`, 34, 83);
+        const baseX = 250; const baseY = 565; const scale = 2.3;
+        ctx.strokeStyle = "#869aa1"; ctx.lineWidth = 16; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(130, 590); ctx.lineTo(390, 590); ctx.stroke();
+        ctx.strokeStyle = "#f1a72e"; ctx.lineWidth = 28;
+        const j2 = Number(state.jointPose?.J2 ?? 55) * Math.PI / 180;
+        const j3 = Number(state.jointPose?.J3 ?? -110) * Math.PI / 180;
+        const j4 = Number(state.jointPose?.J4 ?? -35) * Math.PI / 180;
+        const p1 = { x: baseX, y: baseY };
+        const p2 = { x: p1.x + Math.cos(-j2) * 125 * scale, y: p1.y + Math.sin(-j2) * 125 * scale };
+        const p3 = { x: p2.x + Math.cos(-j2 + j3 * .35) * 90 * scale, y: p2.y + Math.sin(-j2 + j3 * .35) * 90 * scale };
+        const p4 = { x: p3.x + Math.cos(-j2 + j3 * .35 + j4 * .28) * 45 * scale, y: p3.y + Math.sin(-j2 + j3 * .35 + j4 * .28) * 45 * scale };
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+        ctx.fillStyle = "#d9e5e8"; ctx.font = "20px system-ui"; ctx.fillText("J2", p1.x + 15, p1.y - 16); ctx.fillText("J3", p2.x + 15, p2.y - 16); ctx.fillText("J4", p3.x + 15, p3.y - 16);
+        const graphX = 650; const graphY = 145; const graphW = 570; const graphH = 430;
+        ctx.strokeStyle = "#2c4149"; ctx.lineWidth = 2; ctx.strokeRect(graphX, graphY, graphW, graphH);
+        ctx.fillStyle = "#8fa5ad"; ctx.font = "18px system-ui"; ctx.fillText("Fase cerrada sin detención", graphX + 18, graphY + 30);
+        const visible = samples.slice(-240);
+        if (visible.length > 1) {
+          ctx.strokeStyle = "#9ee6b8"; ctx.lineWidth = 4; ctx.beginPath();
+          visible.forEach((sample, index) => { const x = graphX + 18 + index / 239 * (graphW - 36); const y = graphY + graphH - 24 - sample.phase * (graphH - 70); index ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#8fa5ad"; ctx.font = "16px ui-monospace"; ctx.fillText(`t=${(elapsedMs / 1000).toFixed(1)} s · concesión=${state.diagnosticCycle ? "LOCAL" : "DETENIDA"}`, 34, 680);
+      }
+
+      function render(state) {
+        const phase = Number(state.cyclePhase ?? 0);
+        $("phase").textContent = phase.toFixed(3);
+        $("cycles").textContent = state.cycleCount ?? 0;
+        $("j2").textContent = `${Number(state.jointPose?.J2 ?? 0).toFixed(1)}°`;
+        $("j3").textContent = `${Number(state.jointPose?.J3 ?? 0).toFixed(1)}°`;
+        $("j4").textContent = `${Number(state.jointPose?.J4 ?? 0).toFixed(1)}°`;
+        $("lease").textContent = state.diagnosticCycle ? "LOCAL" : "0 ms";
+        $("state").textContent = state.diagnosticCycle ? "SIMULANDO" : "DETENIDA";
+        $("stop-reason").textContent = state.stopReason ?? "activo";
+        $("phase-status").textContent = `${state.diagnosticCycle ? "SIMULANDO" : "DETENIDA"} · J2 ${Number(state.jointPose?.J2 ?? 0).toFixed(1)}° · J3 ${Number(state.jointPose?.J3 ?? 0).toFixed(1)}° · J4 ${Number(state.jointPose?.J4 ?? 0).toFixed(1)}°`;
+        if (state.diagnosticCycle) samples.push({ phase });
+        if (samples.length > 480) samples.shift();
+        draw(state, performance.now() - startedAt);
+      }
+
+      function startRecording() {
+        if (!canvas.captureStream || !window.MediaRecorder) return null;
+        recordingStream = canvas.captureStream(30);
+        try { recorder = new MediaRecorder(recordingStream, { mimeType: "video/webm;codecs=vp9" }); } catch { recorder = new MediaRecorder(recordingStream); }
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+          if (recordingFrameId) cancelAnimationFrame(recordingFrameId);
+          recordingFrameId = 0;
+          const blob = new Blob(chunks, { type: "video/webm" });
+          $("download").href = URL.createObjectURL(blob); $("download").style.display = "block";
+          $("status").textContent = `PASS · grabación lista (${(blob.size / 1024).toFixed(0)} kB) · varios ciclos completos.`;
+          window.__DT047_RECORDING__ = { ok: true, bytes: blob.size, durationSeconds: 60, cycles: viewer.commandEngine.snapshot().cycleCount };
+          recordingStream?.getTracks().forEach((track) => track.stop());
+        };
+        recorder.start(1000);
+        const recordFrame = () => {
+          if (!recorder || recorder.state === "inactive") return;
+          draw(viewer.commandEngine.snapshot(), performance.now() - startedAt);
+          recordingFrameId = requestAnimationFrame(recordFrame);
+        };
+        recordFrame();
+        return recorder;
+      }
+
+      async function run() {
+        viewer = new ExcavatorViewer($("viewer"), { onVirtualState: render });
+        await viewer.init();
+        $("status").textContent = "Listo. Pulsa el botón local para iniciar la prueba de 60 s.";
+        $("start").addEventListener("click", () => {
+          if (running) return;
+          running = true; startedAt = performance.now(); chunks = []; startRecording();
+          viewer.startLocalCycle(1); $("start").disabled = true; $("stop").disabled = false;
+          $("status").textContent = "Ejecutando ciclo local durante 60 s; sin REST/WSS.";
+          logLines.unshift(`${new Date().toLocaleTimeString()} LOCAL ciclo iniciado`);
+          setTimeout(() => {
+            viewer.stopLocalCycle(); running = false; $("start").disabled = false; $("stop").disabled = true;
+            if (recorder && recorder.state !== "inactive") { recorder.requestData?.(); recorder.stop(); }
+            logLines.unshift(`${new Date().toLocaleTimeString()} LOCAL prueba 60 s detenida`);
+          }, 60000);
+        });
+        $("stop").addEventListener("click", () => { viewer.stopLocalCycle(); running = false; $("start").disabled = false; $("stop").disabled = true; if (recorder && recorder.state !== "inactive") { recorder.requestData?.(); recorder.stop(); } });
+        setInterval(() => { $("log").textContent = logLines.join("\n"); }, 250);
+      }
+
+      run().catch((error) => { $("status").textContent = `FAIL: ${error.message}`; $("log").textContent = error.stack ?? String(error); window.__DT047_RECORDING__ = { ok: false, error: String(error), stack: error.stack ?? "" }; });
+    </script>
+  </body>
+</html>

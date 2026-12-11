@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1014" />
+    <title>Excavadora 970 · DT04</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section id="viewer" class="viewer" aria-label="Visor 3D de la excavadora 970">
+        <div class="viewer__topbar">
+          <div>
+            <p class="eyebrow">IoT Digital Twin Lab · DT04</p>
+            <h1>Excavadora 970 TOP</h1>
+          </div>
+          <div id="load-status" class="status-pill" role="status">Preparando visor…</div>
+        </div>
+        <div id="viewer-canvas" class="viewer__canvas"></div>
+        <div class="viewer__hint">Arrastra para orbitar · rueda para zoom · botón derecho para desplazar</div>
+      </section>
+      <aside class="validation-panel" aria-label="Panel de validación cinemática">
+        <div class="panel-heading">
+          <p class="eyebrow">Validación local</p>
+          <h2>Cinemática</h2>
+          <p class="panel-copy">Controles temporales para validar la jerarquía del modelo. No envían comandos físicos.</p>
+        </div>
+        <section class="remote-validation" aria-label="Conexión IoT observadora">
+          <div class="section-label">Modo conectado · solo lectura</div>
+          <form id="remote-login" class="remote-login">
+            <label><span>Correo</span><input id="remote-email" type="email" autocomplete="username" required /></label>
+            <label><span>Contraseña</span><input id="remote-password" type="password" autocomplete="current-password" required /></label>
+            <button class="button" type="submit">Iniciar sesión IoT</button>
+          </form>
+          <div id="remote-session" hidden>
+            <div class="remote-user" id="remote-user">Sin sesión</div>
+            <label class="remote-vehicle-label" for="remote-vehicle">Vehículo<select id="remote-vehicle"></select></label>
+            <div class="remote-status-grid" aria-label="Estado remoto">
+              <span>API <strong id="remote-api">UNVERIFIED</strong></span>
+              <span>RDS <strong id="remote-rds">UNVERIFIED</strong></span>
+              <span>WSS <strong id="remote-wss">UNVERIFIED</strong></span>
+              <span>Físico <strong id="remote-physical">UNKNOWN</strong></span>
+            </div>
+            <div class="remote-summary"><span>Último comando</span><strong id="remote-command">Sin comando recibido</strong><span>Virtual</span><strong id="remote-motion">STOPPED</strong><span>Iluminación</span><strong id="remote-light">APAGADO</strong></div>
+            <ol id="remote-events" class="remote-events" aria-label="Últimos cinco eventos"></ol>
+            <button id="remote-logout" class="button button--ghost" type="button">Cerrar sesión</button>
+          </div>
+          <p id="remote-feedback" class="remote-feedback" role="status">Sin sesión IoT</p>
+        </section>
+        <div id="joint-controls" class="joint-controls"></div>
+        <section class="local-cycle-validation" aria-label="Diagnóstico local de ciclo continuo">
+          <div class="section-label">Diagnóstico local · sin REST/WSS</div>
+          <div class="auxiliary-grid">
+            <button id="local-cycle-start" class="button" type="button">Ciclo continuo de pala</button>
+            <button id="local-cycle-stop" class="button button--stop" type="button" disabled>Detener ciclo</button>
+          </div>
+        </section>
+        <section class="drive-validation" aria-label="Validación de desplazamiento">
+          <div class="section-label">Desplazamiento virtual</div>
+          <div class="drive-grid">
+            <button class="drive-button" type="button" data-command="1">Avanzar</button>
+            <button class="drive-button" type="button" data-command="3">Retroceder</button>
+            <button class="drive-button" type="button" data-command="2">Girar izquierda</button>
+            <button class="drive-button" type="button" data-command="4">Girar derecha</button>
+          </div>
+          <label class="speed-control" for="virtual-speed"><span>Velocidad <output id="speed-value">65%</output></span><input id="virtual-speed" type="range" min="0" max="1" step="0.01" value="0.65" /></label>
+          <div class="auxiliary-grid">
+            <button id="light-toggle" class="button button--ghost" type="button" aria-pressed="false">Foco apagado</button>
+            <button id="stop-command" class="button button--stop" type="button">DETENER</button>
+          </div>
+          <div class="auxiliary-status" aria-label="Estados auxiliares virtuales">
+            <span id="noise-state">Ruido: desactivado</span>
+            <span id="speed-state">Velocidad: MODO 1 · 65%</span>
+            <span id="light-state">Luz: apagada</span>
+          </div>
+          <div class="auxiliary-grid">
+            <button id="noise-toggle" class="button button--ghost" type="button">Ruido virtual</button>
+            <button id="speed-mode-toggle" class="button button--ghost" type="button">Cambiar modo · MODO 1</button>
+          </div>
+          <button id="audio-unlock" class="button button--ghost" type="button">Activar audio local</button>
+          <p id="command-status" class="command-status" role="status">Sin movimiento virtual</p>
+        </section>
+        <button id="reset-view" class="button button--secondary" type="button">Restablecer pose y vista</button>
+        <div class="panel-footer">
+          <span id="component-count">Cargando componentes…</span>
+          <span>mm · grados</span>
+        </div>
+      </aside>
+    </main>
+    <div id="fatal-error" class="fatal-error" hidden></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

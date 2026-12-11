@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DT04.13 · posición exacta del foco</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; background: #0b1014; color: #eaf0f2; }
+      header { padding: 14px 18px; border-bottom: 1px solid #26343a; }
+      h1 { margin: 0 0 4px; font-size: 18px; }
+      p { margin: 0; color: #aab9be; font-size: 13px; }
+      main { display: grid; grid-template-columns: minmax(480px, 1fr) 320px; gap: 14px; height: calc(100vh - 72px); padding: 14px; box-sizing: border-box; }
+      #viewer { min-height: 420px; border: 1px solid #32434a; border-radius: 10px; overflow: hidden; }
+      #viewer-canvas { width: 100%; height: 100%; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      aside { display: grid; align-content: start; gap: 9px; overflow: auto; }
+      button, select, a { border: 1px solid #49616a; border-radius: 7px; background: #142126; color: #eaf0f2; padding: 9px; cursor: pointer; text-align: left; text-decoration: none; font-size: 13px; }
+      button:hover, a:hover, select:hover { background: #1e333b; }
+      #result { white-space: pre-wrap; background: #10191d; border: 1px solid #26343a; border-radius: 8px; padding: 10px; min-height: 210px; margin: 0; font-size: 11px; }
+      .hidden { display: none; }
+      label { color: #aab9be; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>DT04.13 · posición exacta del foco</h1>
+      <p>Capturas locales sin REST, WSS ni comandos físicos. El visor usa únicamente el modelo existente.</p>
+    </header>
+    <main>
+      <section id="viewer"><div id="viewer-canvas"></div></section>
+      <aside>
+        <label for="view">Vista</label>
+        <select id="view">
+          <option value="top-close">Superior cercana</option>
+          <option value="side">Lateral</option>
+          <option value="under">Inferior</option>
+          <option value="general">General trasera</option>
+        </select>
+        <button id="off">Foco apagado</button>
+        <button id="on">Foco encendido</button>
+        <button id="capture">Capturar vista actual</button>
+        <button id="rotate">Verificar giro J1 ±35°</button>
+        <a id="download" class="hidden" download="dt04.13-foco.png">Descargar captura</a>
+        <pre id="result">Inicializando…</pre>
+      </aside>
+    </main>
+    <script type="module">
+      import { Vector3 } from "three";
+      import { ExcavatorViewer } from "/src/viewer.js";
+
+      const $ = (id) => document.querySelector(id);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const views = {
+        "top-close": { position: [-120, 150, -115], target: [-30, 58, -13] },
+        side: { position: [-180, 70, 20], target: [-6, 33, 0] },
+        under: { position: [-135, 20, -115], target: [-12, 34, -5] },
+        general: { position: [-175, 92, -145], target: [-4, 25, -3] },
+      };
+      let viewer;
+      let captureCount = 0;
+
+      function applyView() {
+        const preset = views[$("#view").value];
+        viewer.camera.position.fromArray(preset.position);
+        viewer.controls.target.fromArray(preset.target);
+        viewer.controls.update();
+      }
+
+      function worldPosition() {
+        viewer.virtualLight.lens.updateWorldMatrix(true, false);
+        return viewer.virtualLight.lens.getWorldPosition(new Vector3()).toArray().map((value) => Number(value.toFixed(3)));
+      }
+
+      function report(label, extra = {}) {
+        const light = viewer.virtualLight;
+        const state = {
+          label,
+          view: $("#view").value,
+          lightOn: viewer.commandEngine.snapshot().lightOn,
+          cap: light.lens.name,
+          capLocal: light.lens.position.toArray().map((value) => Number(value.toFixed(3))),
+          capWorld: worldPosition(),
+          capEmissive: light.lensMaterial.emissive.getHexString(),
+          capDiameter: Number((light.lens.geometry.parameters.radiusTop * 2).toFixed(3)),
+          baseMaterialUntouched: light.lensMaterial.color.getHexString() === "111111",
+          oldArmLensAbsent: !viewer.model.root.getObjectByName("virtual-spotlight-lens"),
+          ...extra,
+        };
+        $("#result").textContent = JSON.stringify(state, null, 2);
+        return state;
+      }
+
+      async function setLight(value) {
+        viewer.dispatchCommand(8, { on: value });
+        await wait(80);
+        report(value ? "Foco encendido" : "Foco apagado");
+      }
+
+      async function capture() {
+        applyView();
+        await wait(120);
+        const value = viewer.commandEngine.snapshot().lightOn;
+        const label = `${$("#view").value}-${value ? "encendido" : "apagado"}-${++captureCount}`;
+        const canvas = viewer.renderer.domElement;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        const link = $("#download");
+        if (link.href) URL.revokeObjectURL(link.href);
+        link.href = URL.createObjectURL(blob);
+        link.download = `dt04.13-foco-${label}.png`;
+        link.textContent = `Descargar ${label}`;
+        link.classList.remove("hidden");
+        report(`Captura ${label} lista`);
+      }
+
+      $("#view").addEventListener("change", () => { applyView(); report("Vista cambiada"); });
+      $("#off").addEventListener("click", () => setLight(false));
+      $("#on").addEventListener("click", () => setLight(true));
+      $("#capture").addEventListener("click", capture);
+      $("#rotate").addEventListener("click", async () => {
+        const before = worldPosition();
+        viewer.setJoint("J1", 35);
+        await wait(80);
+        const turned = worldPosition();
+        viewer.setJoint("J1", -35);
+        await wait(80);
+        const opposite = worldPosition();
+        viewer.setJoint("J1", 0);
+        report("Giro J1 verificado", { before, turned, opposite, worldPositionChanges: JSON.stringify(before) !== JSON.stringify(turned) && JSON.stringify(turned) !== JSON.stringify(opposite) });
+      });
+
+      viewer = new ExcavatorViewer($("#viewer"), { onVirtualState: () => {}, preserveDrawingBuffer: true });
+      await viewer.init();
+      applyView();
+      await setLight(false);
+    </script>
+  </body>
+</html>

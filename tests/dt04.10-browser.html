@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DT04.10 · Auxiliares persistentes</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; overflow: hidden; background: #0b1114; color: #eaf2f4; font: 13px system-ui, sans-serif; }
+      #layout { display: grid; grid-template-columns: minmax(560px, 1fr) 390px; height: 100vh; }
+      #viewer { position: relative; min-width: 0; background: linear-gradient(#162128, #0c1418); }
+      #viewer-canvas { position: absolute; inset: 0; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      #hud { position: absolute; inset: 18px auto auto 18px; max-width: 430px; padding: 12px 14px; border: 1px solid #38505b; border-radius: 10px; background: rgba(8, 14, 17, .82); }
+      #hud h1 { margin: 0 0 6px; font-size: 16px; }
+      #hud p { margin: 3px 0; color: #afc1c7; }
+      #panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: auto; border-left: 1px solid #26363d; background: #10191d; }
+      #status { margin: 0; line-height: 1.45; }
+      #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+      #metrics div { padding: 7px; border: 1px solid #2c4149; border-radius: 6px; background: #0c1418; }
+      #metrics dt { color: #8fa5ad; font-size: 10px; text-transform: uppercase; }
+      #metrics dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+      #record-canvas { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #30464f; border-radius: 7px; background: #0b1114; }
+      button, a { display: inline-block; width: 100%; padding: 8px 10px; border: 1px solid #a56d21; border-radius: 6px; color: #1c150b; background: #f1a72e; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+      button:disabled { cursor: default; opacity: .55; }
+      #download { display: none; border-color: #3f8560; color: #d8ffe4; background: #17492d; }
+      #log { min-height: 155px; max-height: 230px; overflow: auto; margin: 0; padding: 8px; border: 1px solid #2c4149; border-radius: 6px; color: #b6c8cd; background: #0a1114; font: 10px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="layout">
+      <section id="viewer">
+        <div id="viewer-canvas"></div>
+        <div id="hud">
+          <h1>DT04.10 · Auxiliares persistentes</h1>
+          <p id="phase-status">Preparando visor…</p>
+          <p>WSS simulado · sin REST · sin Control IoT real.</p>
+        </div>
+      </section>
+      <aside id="panel">
+        <strong>SECUENCIA DE PULSOS WSS</strong>
+        <p id="status">Carga local; la prueba activa audio mediante interacción del navegador.</p>
+        <dl id="metrics">
+          <div><dt>Ruido</dt><dd id="noise">—</dd></div>
+          <div><dt>Velocidad</dt><dd id="speed">—</dd></div>
+          <div><dt>Luz</dt><dd id="light">—</dd></div>
+          <div><dt>Movimiento</dt><dd id="motion">—</dd></div>
+          <div><dt>Último código</dt><dd id="code">—</dd></div>
+          <div><dt>Eventos</dt><dd id="events">0</dd></div>
+        </dl>
+        <canvas id="record-canvas" width="1280" height="720"></canvas>
+        <button id="start" type="button">Ejecutar 5→0→8→0→6→0</button>
+        <a id="download" download="dt04.10-auxiliares.webm">Descargar grabación WebM</a>
+        <pre id="log"></pre>
+      </aside>
+    </div>
+    <script type="module">
+      import { ExcavatorViewer } from "/src/viewer.js";
+      import { createAuthorizedCatalog } from "/src/remote/catalog.js";
+      import { RemoteTwinSession } from "/src/remote/sync.js";
+
+      const vehicleId = 4;
+      const catalog = createAuthorizedCatalog([
+        { id_comando: 40, id_vehiculo: vehicleId, codigo: 0, nombre: "DETENER", activo: true },
+        { id_comando: 41, id_vehiculo: vehicleId, codigo: 1, nombre: "AVANZAR", activo: true },
+        { id_comando: 45, id_vehiculo: vehicleId, codigo: 5, nombre: "ACTIVAR_RUIDO", activo: true },
+        { id_comando: 46, id_vehiculo: vehicleId, codigo: 6, nombre: "VELOCIDAD", activo: true },
+        { id_comando: 48, id_vehiculo: vehicleId, codigo: 8, nombre: "LUZ", activo: true },
+      ], vehicleId);
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("record-canvas");
+      const ctx = canvas.getContext("2d");
+      const logs = [];
+      let viewer; let remote; let socket; let recorder; let chunks = []; let recordingTimer;
+      let eventCount = 0; let running = false; let startedAt = 0; let latestState;
+
+      class BrowserTransport {
+        static instances = [];
+        constructor(url) { this.url = url; this.readyState = 0; this.listeners = new Map(); BrowserTransport.instances.push(this); }
+        addEventListener(type, listener) { this.listeners.set(type, listener); }
+        emit(type, value = {}) { this.listeners.get(type)?.(value); }
+        close(code = 1000, reason = "local") { this.readyState = 3; this.emit("close", { code, reason }); }
+      }
+
+      function publish(code) {
+        const commandId = ({ 0: 40, 1: 41, 5: 45, 6: 46, 8: 48 })[code];
+        eventCount += 1;
+        socket.emit("message", { data: JSON.stringify({ event: "nuevo_movimiento", id_vehiculo: vehicleId, id_comando: commandId, codigo: code, origen: "MANUAL", id_movimiento: 1000 + eventCount, entregado: false }) });
+        logs.unshift(`${new Date().toLocaleTimeString()} WSS MANUAL código=${code}`);
+        logs.splice(12);
+      }
+
+      function draw(state) {
+        const w = canvas.width; const h = canvas.height;
+        ctx.fillStyle = "#0b1114"; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#eaf2f4"; ctx.font = "700 30px system-ui"; ctx.fillText("DT04.10 · pulsos auxiliares", 34, 50);
+        ctx.fillStyle = "#9ee6b8"; ctx.font = "22px ui-monospace";
+        ctx.fillText(`ruido ${state.noiseActive ? "ON" : "OFF"} · velocidad ${state.speedModeLabel} · luz ${state.lightOn ? "ON" : "OFF"}`, 34, 88);
+        ctx.fillStyle = "#f1a72e"; ctx.font = "700 24px system-ui"; ctx.fillText(state.lastCommand ?? "—", 34, 132);
+        ctx.strokeStyle = "#869aa1"; ctx.lineWidth = 18; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(120, 590); ctx.lineTo(430, 590); ctx.stroke();
+        ctx.strokeStyle = state.lightOn ? "#ffd27a" : "#f1a72e"; ctx.lineWidth = 32;
+        const j2 = Number(state.jointPose?.J2 ?? 55) * Math.PI / 180;
+        const j3 = Number(state.jointPose?.J3 ?? -110) * Math.PI / 180;
+        const j4 = Number(state.jointPose?.J4 ?? -35) * Math.PI / 180;
+        const p1 = { x: 270, y: 560 }; const p2 = { x: p1.x + Math.cos(-j2) * 250, y: p1.y + Math.sin(-j2) * 250 };
+        const p3 = { x: p2.x + Math.cos(-j2 + j3 * .35) * 180, y: p2.y + Math.sin(-j2 + j3 * .35) * 180 };
+        const p4 = { x: p3.x + Math.cos(-j2 + j3 * .35 + j4 * .28) * 90, y: p3.y + Math.sin(-j2 + j3 * .35 + j4 * .28) * 90 };
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+        ctx.fillStyle = "#8fa5ad"; ctx.font = "18px ui-monospace"; ctx.fillText(`t=${((performance.now() - startedAt) / 1000).toFixed(1)} s · eventos=${eventCount}`, 34, 680);
+      }
+
+      function render(state) {
+        latestState = state;
+        $("noise").textContent = state.noiseActive ? "ACTIVADO" : "DESACTIVADO";
+        $("speed").textContent = `${state.speedModeLabel} · ${Math.round(state.speed * 100)}%`;
+        $("light").textContent = state.lightOn ? "ENCENDIDA" : "APAGADA";
+        $("motion").textContent = state.movementActive ? "SIMULANDO" : "DETENIDO";
+        $("code").textContent = state.lastCommand ?? "—";
+        $("events").textContent = eventCount;
+        $("phase-status").textContent = `${state.movementActive ? "SIMULANDO" : "DETENIDO"} · ruido ${state.noiseActive ? "ON" : "OFF"} · luz ${state.lightOn ? "ON" : "OFF"}`;
+        draw(state);
+      }
+
+      function beginRecording() {
+        if (!canvas.captureStream || !window.MediaRecorder) return;
+        chunks = [];
+        const stream = canvas.captureStream(30);
+        try { recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9" }); } catch { recorder = new MediaRecorder(stream); }
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "video/webm" });
+          $("download").href = URL.createObjectURL(blob); $("download").style.display = "block";
+          $("status").textContent = `PASS · grabación lista (${(blob.size / 1024).toFixed(0)} kB).`;
+          window.__DT0410_RECORDING__ = { ok: true, bytes: blob.size, events: eventCount };
+          stream.getTracks().forEach((track) => track.stop());
+        };
+        recorder.start(500);
+        recordingTimer = setInterval(() => latestState && draw(latestState), 100);
+      }
+
+      function stopRecording() {
+        clearInterval(recordingTimer);
+        if (recorder && recorder.state !== "inactive") recorder.stop();
+      }
+
+      async function run() {
+        viewer = new ExcavatorViewer($("viewer"), { onVirtualState: render });
+        await viewer.init();
+        remote = new RemoteTwinSession({
+          WebSocketImpl: BrowserTransport,
+          onCommand: (command, payload) => viewer.dispatchCommand(command.codigo, payload),
+          onStop: (reason, options) => viewer.dispatchCommand(0, { reason, ...options }),
+        });
+        remote.attachSession({ accessToken: "synthetic-token", vehicles: [{ id_vehiculo: vehicleId, nombre: "Simulada" }], selectedVehicleId: vehicleId, catalog });
+        socket = BrowserTransport.instances.at(-1); socket.readyState = 1; socket.emit("open");
+        $("status").textContent = "Listo. La secuencia es local y no contacta REST/WSS.";
+        $("start").addEventListener("click", async () => {
+          if (running) return;
+          running = true; eventCount = 0; startedAt = performance.now(); await viewer.unlockAudio(); beginRecording();
+          $("start").disabled = true; $("status").textContent = "Ejecutando 5→0→8→0→6→0 y desplazamiento…";
+          publish(5);
+          setTimeout(() => publish(0), 1200);
+          setTimeout(() => publish(8), 2200);
+          setTimeout(() => publish(0), 3400);
+          setTimeout(() => publish(6), 4400);
+          setTimeout(() => publish(0), 5600);
+          setTimeout(() => publish(1), 6200);
+          setTimeout(() => publish(0), 9000);
+          setTimeout(() => { running = false; $("start").disabled = false; stopRecording(); logs.unshift(`${new Date().toLocaleTimeString()} secuencia completa`); }, 9500);
+        });
+        setInterval(() => { $("log").textContent = logs.join("\n"); }, 200);
+      }
+
+      run().catch((error) => { $("status").textContent = `FAIL: ${error.message}`; $("log").textContent = error.stack ?? String(error); window.__DT0410_RECORDING__ = { ok: false, error: String(error) }; });
+    </script>
+  </body>
+</html>

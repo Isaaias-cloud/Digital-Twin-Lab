@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DT04.11 · foco y audio</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; background: #0b1014; color: #eaf0f2; }
+      header { padding: 14px 18px; border-bottom: 1px solid #26343a; }
+      h1 { margin: 0 0 4px; font-size: 18px; }
+      p { margin: 0; color: #aab9be; font-size: 13px; }
+      main { display: grid; grid-template-columns: minmax(420px, 1fr) 320px; gap: 14px; height: calc(100vh - 72px); padding: 14px; box-sizing: border-box; }
+      #viewer { min-height: 420px; border: 1px solid #32434a; border-radius: 10px; overflow: hidden; }
+      #viewer-canvas { width: 100%; height: 100%; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      aside { display: grid; align-content: start; gap: 10px; }
+      button { border: 1px solid #49616a; border-radius: 7px; background: #142126; color: #eaf0f2; padding: 10px; cursor: pointer; text-align: left; }
+      button:hover { background: #1e333b; }
+      pre { white-space: pre-wrap; background: #10191d; border: 1px solid #26343a; border-radius: 8px; padding: 10px; min-height: 180px; margin: 0; font-size: 12px; }
+      .pass { color: #9de6a7; } .fail { color: #ff9d9d; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>DT04.11 · validación aislada de foco y audio</h1>
+      <p>Prueba local: no abre REST/WSS y no publica comandos físicos.</p>
+    </header>
+    <main>
+      <section id="viewer"><div id="viewer-canvas"></div></section>
+      <aside>
+        <button id="unlock">Activar audio local</button>
+        <button id="noise">Código 5 · alternar ruido</button>
+        <button id="light">Código 8 · alternar foco</button>
+        <button id="stop">Código 0 · DETENER</button>
+        <button id="run">Ejecutar regresión DT04.11</button>
+        <pre id="result">Inicializando visor…</pre>
+      </aside>
+    </main>
+    <script type="module">
+      import { ExcavatorViewer } from "/src/viewer.js";
+
+      const $ = (id) => document.querySelector(id);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      let viewer;
+      let bodyMaterials = [];
+
+      function snapshot() {
+        const state = viewer.commandEngine.snapshot();
+        const audio = viewer.audioDiagnostics();
+        return {
+          noise: state.noiseActive,
+          light: state.lightOn,
+          stopped: !state.movementActive,
+          audio,
+          lensEmissive: viewer.virtualLight.lensMaterial.emissive.getHexString(),
+          bodyEmissivesUnchanged: viewer.model.meshes.every((mesh, index) => {
+            const material = mesh.material;
+            return !material.emissive || material.emissive.getHex() === bodyMaterials[index];
+          }),
+        };
+      }
+
+      function render(label, extra = {}) {
+        const data = { label, ...snapshot(), ...extra };
+        $("#result").textContent = JSON.stringify(data, null, 2);
+        return data;
+      }
+
+      async function unlock() {
+        const ok = await viewer.unlockAudio();
+        render(ok ? "Audio desbloqueado" : "Audio API no disponible");
+      }
+
+      $("#unlock").addEventListener("click", unlock);
+      $("#noise").addEventListener("click", async () => {
+        await viewer.toggleNoise();
+        await wait(220);
+        render("Código 5 aplicado");
+      });
+      $("#light").addEventListener("click", () => {
+        viewer.dispatchCommand(8);
+        render("Código 8 aplicado");
+      });
+      $("#stop").addEventListener("click", () => {
+        viewer.dispatchCommand(0);
+        render("Código 0 aplicado");
+      });
+      $("#run").addEventListener("click", async () => {
+        const unlocked = await viewer.unlockAudio();
+        viewer.dispatchCommand(5);
+        viewer.dispatchCommand(8);
+        await wait(260);
+        const active = snapshot();
+        viewer.dispatchCommand(0);
+        await wait(160);
+        const stopped = snapshot();
+        const passed = unlocked && active.noise && active.light && active.audio.outputConnected && active.audio.signalRms > 0.0005 && active.bodyEmissivesUnchanged && stopped.noise && stopped.light && stopped.stopped;
+        render(passed ? "PASS · DT04.11" : "FAIL · revisar evidencia", {
+          activeSignal: active.audio.signalRms,
+          stopPreservesAuxiliary: stopped.noise && stopped.light,
+          bodyUnchanged: active.bodyEmissivesUnchanged,
+        });
+      });
+
+      viewer = new ExcavatorViewer($("#viewer"), { onVirtualState: () => {} });
+      await viewer.init();
+      bodyMaterials = viewer.model.meshes.map((mesh) => mesh.material.emissive?.getHex() ?? null);
+      render("Listo");
+    </script>
+  </body>
+</html>

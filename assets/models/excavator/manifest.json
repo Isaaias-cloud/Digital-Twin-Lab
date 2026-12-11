@@ -1,0 +1,602 @@
+{
+  "schema": "dt01.excavator-model.v1",
+  "generated_at_utc": "2026-12-09T18:40:44.075095+00:00",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "source": {
+    "original": "excavadora_970_top.scad",
+    "archived_copy": "models/source/excavadora_970_top.scad",
+    "sha256": "c374b54f76245af8f0310eb7723d72746ec39774d1ee44c047d72fd43558c830",
+    "parametric": "models/parametric/excavadora_970_parametric.scad",
+    "openSCAD_executable": "C:\\Program Files\\OpenSCAD\\openscad.exe",
+    "export_resolution_fn": 16
+  },
+  "coordinate_system": {
+    "openscad": {
+      "x": "front",
+      "y": "lateral; cabin side is -Y",
+      "z": "up"
+    },
+    "threejs": {
+      "x": "front",
+      "y": "up",
+      "z": "lateral; cabin side is +Z"
+    },
+    "point_conversion": "three = [openscad.x, openscad.z, -openscad.y]",
+    "matrix_row_major": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "rotation_conversion": {
+      "openscad_Rz_to_three_Ry": "same signed angle",
+      "openscad_Ry_negative_to_three_Rz": "same signed joint angle"
+    }
+  },
+  "assembly": {
+    "root": "chassis_lower",
+    "initial_pose": {
+      "J1": 0,
+      "J2": 55,
+      "J3": -110,
+      "J4": -35
+    },
+    "hierarchy": [
+      {
+        "id": "left_track",
+        "parent": "root",
+        "position_scad": [
+          0,
+          -15,
+          13
+        ],
+        "axis_scad": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "right_track",
+        "parent": "root",
+        "position_scad": [
+          0,
+          15,
+          13
+        ],
+        "axis_scad": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "turret",
+        "parent": "root",
+        "position_scad": [
+          0,
+          0,
+          33
+        ],
+        "pivot_scad": [
+          0,
+          0,
+          33
+        ],
+        "axis_scad": [
+          0,
+          0,
+          1
+        ],
+        "joint": "J1"
+      },
+      {
+        "id": "boom",
+        "parent": "turret",
+        "position_scad": [
+          23,
+          5,
+          12
+        ],
+        "pivot_scad": [
+          23,
+          5,
+          12
+        ],
+        "axis_scad": [
+          0,
+          1,
+          0
+        ],
+        "joint": "J2"
+      },
+      {
+        "id": "secondary_arm",
+        "parent": "boom",
+        "position_scad": [
+          51,
+          0,
+          0
+        ],
+        "pivot_scad": [
+          51,
+          0,
+          0
+        ],
+        "axis_scad": [
+          0,
+          1,
+          0
+        ],
+        "joint": "J3"
+      },
+      {
+        "id": "bucket",
+        "parent": "secondary_arm",
+        "position_scad": [
+          43,
+          0,
+          0
+        ],
+        "pivot_scad": [
+          43,
+          0,
+          0
+        ],
+        "axis_scad": [
+          0,
+          1,
+          0
+        ],
+        "joint": "J4"
+      }
+    ]
+  },
+  "joints": {
+    "J1": {
+      "name": "turret_rotation",
+      "axis_scad": [
+        0,
+        0,
+        1
+      ],
+      "pivot_scad": [
+        0,
+        0,
+        33
+      ],
+      "initial_deg": 0,
+      "limits_deg": [
+        -180,
+        180
+      ]
+    },
+    "J2": {
+      "name": "boom_elevation",
+      "axis_scad": [
+        0,
+        1,
+        0
+      ],
+      "pivot_scad": [
+        23,
+        5,
+        12
+      ],
+      "initial_deg": 55,
+      "limits_deg": [
+        0,
+        85
+      ]
+    },
+    "J3": {
+      "name": "arm_flexion",
+      "axis_scad": [
+        0,
+        1,
+        0
+      ],
+      "pivot_scad": [
+        51,
+        0,
+        0
+      ],
+      "initial_deg": -110,
+      "limits_deg": [
+        -145,
+        -15
+      ]
+    },
+    "J4": {
+      "name": "bucket_rotation",
+      "axis_scad": [
+        0,
+        1,
+        0
+      ],
+      "pivot_scad": [
+        43,
+        0,
+        0
+      ],
+      "initial_deg": -35,
+      "limits_deg": [
+        -100,
+        70
+      ]
+    }
+  },
+  "tracks": {
+    "left": {
+      "side": "cabin-side",
+      "position_scad": [
+        0,
+        -15,
+        13
+      ],
+      "shared_meshes": [
+        "track_frame",
+        "track_wheels",
+        "track_links"
+      ]
+    },
+    "right": {
+      "side": "opposite-cabin",
+      "position_scad": [
+        0,
+        15,
+        13
+      ],
+      "shared_meshes": [
+        "track_frame",
+        "track_wheels",
+        "track_links"
+      ]
+    },
+    "runtime": {
+      "independent_drive": true,
+      "continuous_links": true,
+      "wheel_rotation": true,
+      "differential_steering": true
+    }
+  },
+  "lighting": {
+    "virtual_spot": {
+      "position_scad": [
+        -30,
+        13,
+        35.125
+      ],
+      "target_scad": [
+        -30,
+        13,
+        20
+      ],
+      "base_reference_scad": [
+        -30,
+        13,
+        32
+      ],
+      "frame": "turret-local",
+      "base_radius_mm": 1.6,
+      "base_height_mm": 6,
+      "surface": "exterior_details.engine_rear_light_cylinder_top",
+      "note": "Exact source geometry: translate([-30,13,29]) cylinder(r=1.6,h=6); the cap starts at z=35 and extends 0.25 mm upward."
+    }
+  },
+  "components": [
+    {
+      "id": "chassis_lower",
+      "stl": "assets/models/excavator/parts/chassis_lower.stl",
+      "parent": "root",
+      "frame": "root",
+      "materials": [
+        "steel",
+        "dark"
+      ],
+      "source_part_selector": "chassis_lower"
+    },
+    {
+      "id": "track_frame",
+      "stl": "assets/models/excavator/parts/track_frame.stl",
+      "parent": "root",
+      "frame": "track-local",
+      "materials": [
+        "dark",
+        "steel"
+      ],
+      "source_part_selector": "track_frame",
+      "instances": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "id": "track_wheels",
+      "stl": "assets/models/excavator/parts/track_wheels.stl",
+      "parent": "track_frame",
+      "frame": "track-local",
+      "materials": [
+        "dark",
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "track_wheels",
+      "instances": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "id": "track_links",
+      "stl": "assets/models/excavator/parts/track_links.stl",
+      "parent": "track_frame",
+      "frame": "track-local",
+      "materials": [
+        "dark",
+        "steel"
+      ],
+      "source_part_selector": "track_links",
+      "instances": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "id": "turret_body",
+      "stl": "assets/models/excavator/parts/turret_body.stl",
+      "parent": "turret",
+      "frame": "turret-local",
+      "materials": [
+        "yellow",
+        "steel",
+        "dark"
+      ],
+      "source_part_selector": "turret_body"
+    },
+    {
+      "id": "cabin",
+      "stl": "assets/models/excavator/parts/cabin.stl",
+      "parent": "turret",
+      "frame": "turret-local",
+      "materials": [
+        "paint"
+      ],
+      "source_part_selector": "cabin"
+    },
+    {
+      "id": "windows",
+      "stl": "assets/models/excavator/parts/windows.stl",
+      "parent": "turret",
+      "frame": "turret-local",
+      "materials": [
+        "glass"
+      ],
+      "source_part_selector": "windows"
+    },
+    {
+      "id": "exterior_details",
+      "stl": "assets/models/excavator/parts/exterior_details.stl",
+      "parent": "turret",
+      "frame": "turret-local",
+      "materials": [
+        "dark",
+        "steel",
+        "yellow"
+      ],
+      "source_part_selector": "exterior_details"
+    },
+    {
+      "id": "boom",
+      "stl": "assets/models/excavator/parts/boom.stl",
+      "parent": "boom",
+      "frame": "boom-local",
+      "materials": [
+        "yellow",
+        "dark"
+      ],
+      "source_part_selector": "boom"
+    },
+    {
+      "id": "secondary_arm",
+      "stl": "assets/models/excavator/parts/secondary_arm.stl",
+      "parent": "secondary_arm",
+      "frame": "secondary-arm-local",
+      "materials": [
+        "yellow"
+      ],
+      "source_part_selector": "secondary_arm"
+    },
+    {
+      "id": "bucket",
+      "stl": "assets/models/excavator/parts/bucket.stl",
+      "parent": "bucket",
+      "frame": "bucket-local",
+      "materials": [
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "bucket"
+    },
+    {
+      "id": "boom_pins",
+      "stl": "assets/models/excavator/parts/boom_pins.stl",
+      "parent": "boom",
+      "frame": "boom-local",
+      "materials": [
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "boom_pins"
+    },
+    {
+      "id": "secondary_arm_pins",
+      "stl": "assets/models/excavator/parts/secondary_arm_pins.stl",
+      "parent": "secondary_arm",
+      "frame": "secondary-arm-local",
+      "materials": [
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "secondary_arm_pins"
+    },
+    {
+      "id": "bucket_pins",
+      "stl": "assets/models/excavator/parts/bucket_pins.stl",
+      "parent": "bucket",
+      "frame": "bucket-local",
+      "materials": [
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "bucket_pins"
+    },
+    {
+      "id": "hydraulic_bodies",
+      "stl": "assets/models/excavator/parts/hydraulic_bodies.stl",
+      "parent": "arm_runtime",
+      "frame": "assembly-initial",
+      "materials": [
+        "steel"
+      ],
+      "source_part_selector": "hydraulic_bodies",
+      "runtime_strategy": "rebuild_between_endpoints"
+    },
+    {
+      "id": "hydraulic_rods",
+      "stl": "assets/models/excavator/parts/hydraulic_rods.stl",
+      "parent": "arm_runtime",
+      "frame": "assembly-initial",
+      "materials": [
+        "chrome"
+      ],
+      "source_part_selector": "hydraulic_rods",
+      "runtime_strategy": "rebuild_between_endpoints"
+    },
+    {
+      "id": "hydraulic_pins",
+      "stl": "assets/models/excavator/parts/hydraulic_pins.stl",
+      "parent": "arm_runtime",
+      "frame": "assembly-initial",
+      "materials": [
+        "steel",
+        "chrome"
+      ],
+      "source_part_selector": "hydraulic_pins",
+      "runtime_strategy": "follow_endpoints"
+    }
+  ],
+  "validation": {
+    "stl": {
+      "chassis_lower": {
+        "bytes": 39684,
+        "triangles": 792,
+        "format": "binary"
+      },
+      "track_frame": {
+        "bytes": 10684,
+        "triangles": 212,
+        "format": "binary"
+      },
+      "track_wheels": {
+        "bytes": 77084,
+        "triangles": 1540,
+        "format": "binary"
+      },
+      "track_links": {
+        "bytes": 48684,
+        "triangles": 972,
+        "format": "binary"
+      },
+      "turret_body": {
+        "bytes": 59784,
+        "triangles": 1194,
+        "format": "binary"
+      },
+      "cabin": {
+        "bytes": 16684,
+        "triangles": 332,
+        "format": "binary"
+      },
+      "windows": {
+        "bytes": 2484,
+        "triangles": 48,
+        "format": "binary"
+      },
+      "exterior_details": {
+        "bytes": 101084,
+        "triangles": 2020,
+        "format": "binary"
+      },
+      "boom": {
+        "bytes": 2884,
+        "triangles": 56,
+        "format": "binary"
+      },
+      "secondary_arm": {
+        "bytes": 1684,
+        "triangles": 32,
+        "format": "binary"
+      },
+      "bucket": {
+        "bytes": 18884,
+        "triangles": 376,
+        "format": "binary"
+      },
+      "boom_pins": {
+        "bytes": 18884,
+        "triangles": 376,
+        "format": "binary"
+      },
+      "secondary_arm_pins": {
+        "bytes": 18884,
+        "triangles": 376,
+        "format": "binary"
+      },
+      "bucket_pins": {
+        "bytes": 9484,
+        "triangles": 188,
+        "format": "binary"
+      },
+      "hydraulic_bodies": {
+        "bytes": 44884,
+        "triangles": 896,
+        "format": "binary"
+      },
+      "hydraulic_rods": {
+        "bytes": 44884,
+        "triangles": 896,
+        "format": "binary"
+      },
+      "hydraulic_pins": {
+        "bytes": 56484,
+        "triangles": 1128,
+        "format": "binary"
+      }
+    },
+    "preview": {
+      "stl": "assets/models/excavator/assembled_preview.stl",
+      "stl_validation": {
+        "bytes": 677584,
+        "triangles": 13550,
+        "format": "binary"
+      },
+      "png": "assets/models/excavator/assembled_preview.png"
+    },
+    "no_duplicate_transforms": true
+  }
+}

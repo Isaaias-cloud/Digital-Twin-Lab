@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DT04.1 · Regresión de contexto nativo</title>
+    <style>
+      body { margin: 2rem; font: 16px system-ui, sans-serif; background: #101820; color: #ecf3f7; }
+      main { max-width: 46rem; padding: 1.5rem; border: 1px solid #38505d; border-radius: 12px; }
+      pre { white-space: pre-wrap; color: #f6c6c6; }
+      [data-result="pass"] { color: #9ee6b8; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DT04.1 · Regresión de contexto nativo</h1>
+      <p id="status" data-result="running">Ejecutando en navegador real…</p>
+      <pre id="details"></pre>
+    </main>
+    <script type="module">
+      import { ApiClient } from "/src/remote/api.js";
+      import { AuthSession } from "/src/remote/auth.js";
+
+      const status = document.querySelector("#status");
+      const details = document.querySelector("#details");
+
+      try {
+        let detachedFetchStack = "";
+        try {
+          const detachedFetch = window.fetch;
+          await detachedFetch("/index.html");
+        } catch (error) {
+          detachedFetchStack = error?.stack ?? String(error);
+        }
+
+        // Se inyecta window.fetch sin bind para reproducir el caso que causaba
+        // Illegal invocation en navegadores reales. ApiClient debe normalizarlo.
+        const api = new ApiClient({ baseUrl: location.origin, fetchImpl: window.fetch });
+        await api.request("/index.html", { auth: false });
+
+        const auth = new AuthSession({
+          api: {},
+          schedule: window.setTimeout,
+          cancelSchedule: window.clearTimeout,
+        });
+        auth.setTokens({ access_token: "synthetic-access", refresh_token: "synthetic-refresh", expires_in: 3600 });
+        auth.clear();
+
+        status.dataset.result = "pass";
+        status.textContent = "PASS · fetch y temporizadores conservaron el contexto del navegador";
+        details.textContent = "Solicitud local completada sin credenciales ni conexión al backend."
+          + (detachedFetchStack ? "\n\nStack del control desacoplado:\n" + detachedFetchStack : "");
+        window.__DT041_RESULT__ = { ok: true, detachedFetchStack };
+      } catch (error) {
+        status.dataset.result = "fail";
+        status.textContent = "FAIL · " + (error?.message ?? error);
+        details.textContent = error?.stack ?? String(error);
+        window.__DT041_RESULT__ = { ok: false, error: String(error), stack: error?.stack ?? "" };
+      }
+    </script>
+  </body>
+</html>

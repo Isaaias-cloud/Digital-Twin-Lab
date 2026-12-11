@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DT04.12 · reubicación del foco</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; background: #0b1014; color: #eaf0f2; }
+      header { padding: 14px 18px; border-bottom: 1px solid #26343a; }
+      h1 { margin: 0 0 4px; font-size: 18px; }
+      p { margin: 0; color: #aab9be; font-size: 13px; }
+      main { display: grid; grid-template-columns: minmax(480px, 1fr) 300px; gap: 14px; height: calc(100vh - 72px); padding: 14px; box-sizing: border-box; }
+      #viewer { min-height: 420px; border: 1px solid #32434a; border-radius: 10px; overflow: hidden; }
+      #viewer-canvas { width: 100%; height: 100%; }
+      #viewer-canvas canvas { display: block; width: 100%; height: 100%; }
+      aside { display: grid; align-content: start; gap: 10px; }
+      button, a { border: 1px solid #49616a; border-radius: 7px; background: #142126; color: #eaf0f2; padding: 10px; cursor: pointer; text-align: left; text-decoration: none; font-size: 13px; }
+      button:hover, a:hover { background: #1e333b; }
+      #result { white-space: pre-wrap; background: #10191d; border: 1px solid #26343a; border-radius: 8px; padding: 10px; min-height: 180px; margin: 0; font-size: 12px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>DT04.12 · foco trasero</h1>
+      <p>Vista fija desde la parte trasera; prueba local sin REST, WSS ni comandos físicos.</p>
+    </header>
+    <main>
+      <section id="viewer"><div id="viewer-canvas"></div></section>
+      <aside>
+        <button id="off">Foco apagado</button>
+        <button id="on">Foco encendido</button>
+        <button id="capture-off">Capturar apagado</button>
+        <button id="capture-on">Capturar encendido</button>
+        <a id="download-off" class="hidden" download="dt04.12-foco-apagado.png">Descargar captura apagado</a>
+        <a id="download-on" class="hidden" download="dt04.12-foco-encendido.png">Descargar captura encendido</a>
+        <pre id="result">Inicializando…</pre>
+      </aside>
+    </main>
+    <script type="module">
+      import { ExcavatorViewer } from "/src/viewer.js";
+
+      const $ = (id) => document.querySelector(id);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      let viewer;
+
+      function positionRearCamera() {
+        viewer.camera.position.set(-175, 92, -145);
+        viewer.controls.target.set(-4, 25, -3);
+        viewer.controls.update();
+      }
+
+      function state(label) {
+        const light = viewer.virtualLight;
+        const data = {
+          label,
+          lightOn: viewer.commandEngine.snapshot().lightOn,
+          cap: light.lens.name,
+          capPosition: light.lens.position.toArray().map((value) => Number(value.toFixed(2))),
+          capEmissive: light.lensMaterial.emissive.getHexString(),
+          baseMaterialUntouched: light.lensMaterial.color.getHexString() === "111111",
+          oldArmLensPresent: !viewer.model.root.getObjectByName("virtual-spotlight-lens"),
+        };
+        $("#result").textContent = JSON.stringify(data, null, 2);
+        return data;
+      }
+
+      function setLight(value) {
+        viewer.dispatchCommand(8, { on: value });
+        return state(value ? "Foco encendido" : "Foco apagado");
+      }
+
+      async function capture(value, linkId) {
+        setLight(value);
+        await wait(150);
+        const canvas = viewer.renderer.domElement;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        const link = $(linkId);
+        if (link.href) URL.revokeObjectURL(link.href);
+        link.href = URL.createObjectURL(blob);
+        link.classList.remove("hidden");
+        state(value ? "Captura encendido lista" : "Captura apagado lista");
+      }
+
+      viewer = new ExcavatorViewer($("#viewer"), { onVirtualState: () => {}, preserveDrawingBuffer: true });
+      await viewer.init();
+      positionRearCamera();
+      setLight(false);
+      $("#off").addEventListener("click", () => setLight(false));
+      $("#on").addEventListener("click", () => setLight(true));
+      $("#capture-off").addEventListener("click", () => capture(false, "#download-off"));
+      $("#capture-on").addEventListener("click", () => capture(true, "#download-on"));
+    </script>
+  </body>
+</html>
