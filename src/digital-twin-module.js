@@ -38,8 +38,16 @@ export function createDigitalTwinModule({ mode = 'independent', services = null,
     catalog: null,
     sessionGeneration: 0,
     async mount(container) {
-      if (this.mounted) return this;
       if (!container?.appendChild || !container?.ownerDocument) throw new TypeError('Digital Twin requiere un contenedor DOM del host.');
+      if (this.mounted) {
+        if (this.container !== container && this.root) {
+          if (typeof container.replaceChildren === 'function') container.replaceChildren(this.root);
+          else container.appendChild(this.root);
+          this.container = container;
+          this.viewer?.resize?.();
+        }
+        return this;
+      }
       this.container = container;
       this.root = container.ownerDocument.createElement('section');
       this.root.className = 'digital-twin-module';

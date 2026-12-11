@@ -40,3 +40,19 @@ test('Digital Twin expone audio virtual sin convertirlo en un comando de movimie
   assert.deepEqual(calls, [true, false]);
   assert.deepEqual(module.audioDiagnostics(), { desiredActive: true });
 });
+
+test('Digital Twin reubica el mismo visor sin crear otra sesión', async () => {
+  const module = createDigitalTwinModule({ mode: 'integrated', services: services() });
+  const firstSlot = { appendChild() {}, ownerDocument: {} };
+  const secondSlot = { ownerDocument: {}, appendChild() {}, replaceChildren(node) { this.child = node; } };
+  const root = { parentNode: firstSlot };
+  let resized = 0;
+  module.mounted = true;
+  module.container = firstSlot;
+  module.root = root;
+  module.viewer = { resize: () => { resized += 1; } };
+  await module.mount(secondSlot);
+  assert.equal(module.container, secondSlot);
+  assert.equal(secondSlot.child, root);
+  assert.equal(resized, 1);
+});
