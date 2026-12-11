@@ -106,6 +106,16 @@ export class ExcavatorViewer {
     return this.audio.unlock();
   }
 
+  async setAudioEnabled(enabled) {
+    if (!enabled) {
+      this.audio.setActive(false);
+      return true;
+    }
+    const unlocked = await this.unlockAudio();
+    if (unlocked) this.audio.setActive(true);
+    return unlocked;
+  }
+
   audioDiagnostics() {
     return this.audio.diagnostics();
   }

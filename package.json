@@ -1,15 +1,30 @@
 {
   "name": "iot-digital-twin-lab",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "verify:dist": "node scripts/verify_dist_assets.mjs"
+    "verify:dist": "node scripts/verify_dist_assets.mjs",
+    "pack:check": "node scripts/verify-package.mjs"
   },
+  "exports": {
+    ".": "./src/digital-twin-module.js"
+  },
+  "files": [
+    "src",
+    "public",
+    "assets/models",
+    "assets/audio/README.md",
+    "docs/dt06.2-c-consumo-modulo.md",
+    "index.html",
+    "vite.config.js",
+    "package.json",
+    "README.md"
+  ],
   "dependencies": {
     "three": "0.180.0"
   },
